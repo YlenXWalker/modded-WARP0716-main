@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+*.qjs text eol=crlf
+tools/native/costume_aura.cpp text eol=crlf
