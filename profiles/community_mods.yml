@@ -1,0 +1,17 @@
+# Optional overlay example, not a replacement for a working connection profile.
+# Edit `from` to point to your own clean 2025-07-16 client. Select CustomExtName
+# only when the whole server is built with COMMUNITY_EXTENDED_NAMES=1.
+from: Inputs/2025-07-16_Ragexe_175220998_clientinfo.exe
+to: Outputs/community_mods.exe
+inputs:
+    $enchantGradeMap:
+        data: ''
+        display: Inputs/enchant_grade.yml
+        type: 10
+patches:
+    - CustomExtName
+    - CustomPlayerNameColor
+    - CustomColoredItemName
+    - CustomColoredEnchantGradeName
+    - CustomEnchantGradeLabels
+    - CostumeAuraReplacement

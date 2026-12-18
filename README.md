@@ -1,5 +1,9 @@
 # WARP0716
 
+This community fork adds optional [player/item colors, enchant-grade labels,
+128-byte names and costume aura replacements](COMMUNITY_MODS.md) for the
+2025-07-16 client. The original WARP0716 documentation follows.
+
 ![The WARP0716 patcher](.github/images/warp0716_patcher.png)
 
 **[warp.legacygamers.net](https://warp.legacygamers.net)** is the project website: a guide for every patch that needs files from you, an FAQ for a client that will not start, and one changelog covering both WARP0716 and WARPGATE.
