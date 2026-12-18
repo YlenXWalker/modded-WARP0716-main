@@ -1,0 +1,157 @@
+/**************************************************************************\
+*                                                                          *
+*   Copyright (C) 2026 Louis T Steinhil                                    *
+*                                                                          *
+*   This file is a part of WARP project (specific to RO clients)           *
+*                                                                          *
+*   WARP is free software: you can redistribute it and/or modify           *
+*   it under the terms of the GNU General Public License as published by   *
+*   the Free Software Foundation, either version 3 of the License, or      *
+*   (at your option) any later version.                                    *
+*                                                                          *
+*   WARP is distributed in the hope that it will be useful,                *
+*   but WITHOUT ANY WARRANTY; without even the implied warranty of         *
+*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the           *
+*   GNU General Public License for more details.                           *
+*                                                                          *
+|**************************************************************************|
+*                                                                          *
+*   Author(s)     : Louis T Steinhil                                       *
+*   Created Date  : 2026-10-26                                             *
+*   Last Modified : 2026-10-27                                             *
+*   Description   : On 2025-07-16 Ragexe, costume HatEffects 100..109      *
+*                   replace the ordinary level aura rather than stack.     *
+*                   Removing the last matching costume restores native     *
+*                   job/level eligibility. Other HatEffects remain stock.  *
+*   Evidence      : docs/costume-aura-replacement.md                       *
+*   Verifier      : tools/verify_costume_aura_replacement.py               *
+*                                                                          *
+\**************************************************************************/
+
+CostumeAuraReplacement = function(_)
+{
+	const self = CostumeAuraReplacement;
+	if (!self.validate())
+		throw Error('CostumeAuraReplacement: only profiled for 2025-07-16');
+	const normalize = hex => hex.replace(/\s+/g, '').toLowerCase();
+	const check = (va, hex) =>
+	{
+		const phy = Exe.Vir2Phy(va);
+		if (phy < 0 || normalize(Exe.GetHex(phy, normalize(hex).length / 2)) !== normalize(hex))
+			throw Error('CostumeAuraReplacement: native bytes differ at ' + va.toString(16));
+		return phy;
+	};
+	// This checkout has no Class_Safety/SetHexSafe implementation. Validate
+	// every native dependency before allocating or writing, then recheck the
+	// two displaced entry spans immediately before installing their jumps.
+	for (const gate of self.gates)
+		check(gate.va, gate.stock);
+	CostumeAuraNativeEffects(_);
+	const le32 = value => [0, 8, 16, 24].map(n =>
+		((value >>> n) & 255).toString(16).padStart(2, '0')).join(' ');
+	const assemble = (origin, items) =>
+	{
+		const size = item => typeof item === 'string' ? item.trim().split(/\s+/).length :
+			item.label !== undefined ? 0 : item.jcc8 !== undefined ? 2 : 5;
+		const labels = {};
+		let at = origin;
+		for (const item of items)
+		{
+			if (item.label !== undefined) labels[item.label] = at;
+			at += size(item);
+		}
+		const out = [];
+		at = origin;
+		for (const item of items)
+		{
+			if (typeof item === 'string') out.push(item.trim());
+			else if (item.jcc8 !== undefined)
+			{
+				const rel = labels[item.to] - at - 2;
+				if (!Number.isInteger(rel) || rel < -128 || rel > 127)
+					throw Error('CostumeAuraReplacement: invalid rel8');
+				out.push(item.jcc8 + ' ' + ((rel + 256) & 255).toString(16).padStart(2, '0'));
+			}
+			else if (item.target !== undefined)
+				out.push(item.op + ' ' + le32((item.target - at - 5) >>> 0));
+			at += size(item);
+		}
+		return out.join(' ');
+	};
+	const bytes = hex => hex.trim().split(/\s+/).length;
+	$$(_, 1, 'Build the actor-owned costume-aura selection and refresh bridges');
+	const [phy, vir] = Exe.Allocate(0x140, 0x10);
+	const hasAura = vir, levelGate = vir + 0x40, refresh = vir + 0x80, stockSet = vir + 0x100;
+	// CActor+3FC is the native std::set<int> of persistent equipment EFIDs.
+	// Its sentinel/root and node layout are proved by C44940 and C5A6A0.
+	// Search the ordered tree directly: no render objects, AID map, timer,
+	// or state survives actor destruction. Runtime EFID = 0x98A + HatEFID.
+	const queryCode = assemble(hasAura, [
+		'31 C0 85 C9', {jcc8: '74', to: 'no'},
+		'8B 91 FC 03 00 00 85 D2', {jcc8: '74', to: 'no'},
+		'8B 52 04', {label: 'node'},
+		'80 7A 0D 00', {jcc8: '75', to: 'no'},
+		'81 7A 10 EE 09 00 00', {jcc8: '7C', to: 'right'},
+		'81 7A 10 F7 09 00 00', {jcc8: '7E', to: 'yes'},
+		'8B 12', {jcc8: 'EB', to: 'node'},
+		{label: 'right'}, '8B 52 08', {jcc8: 'EB', to: 'node'},
+		{label: 'yes'}, 'B8 01 00 00 00', {label: 'no'}, 'C3'
+	]);
+	// Exact five-byte CActor::AssignLevelAura prologue. Preserve the full
+	// incoming register/flag state on both paths; do not clear +2B4, the
+	// native eligibility marker also used by hide/show and level updates.
+	const levelCode = assemble(levelGate, [
+		'9C 60', {op: 'E8', target: hasAura}, '85 C0',
+		{jcc8: '75', to: 'suppress'}, '61 9D 56 6A 6B 8B F1',
+		{op: 'E9', target: 0x00C41955},
+		{label: 'suppress'}, '61 9D C3'
+	]);
+	// CActor::SetEquipmentEffect(this, runtimeEFID, enable), thiscall ret 8.
+	// Finish the original tree mutation/visual lifecycle before refreshing.
+	// CActor::ClearLevelAura resets the native +2B8 latch and removes only
+	// the native level-aura family; it does not erase the equipment set.
+	const refreshCode = assemble(refresh, [
+		'55 8B EC 56 8B F1 FF 75 0C FF 75 08',
+		{op: 'E8', target: stockSet}, '50',
+		'81 7D 08 EE 09 00 00', {jcc8: '7C', to: 'done'},
+		'81 7D 08 F7 09 00 00', {jcc8: '7F', to: 'done'},
+		'8B CE', {op: 'E8', target: 0x00C41FA0},
+		'8B CE', {op: 'E8', target: 0x00C41950},
+		{label: 'done'}, '58 5E 5D C2 08 00'
+	]);
+	const stockCode = assemble(stockSet, [
+		'55 8B EC 6A FF 68 FD D8 F1 00', {op: 'E9', target: 0x00C4494A}
+	]);
+	for (const part of [
+		{offset: 0, limit: 0x40, code: queryCode},
+		{offset: 0x40, limit: 0x40, code: levelCode},
+		{offset: 0x80, limit: 0x80, code: refreshCode},
+		{offset: 0x100, limit: 0x40, code: stockCode}
+	])
+	{
+		if (bytes(part.code) > part.limit)
+			throw Error('CostumeAuraReplacement: cave overflow');
+	}
+	Exe.SetHex(phy, queryCode);
+	Exe.SetHex(phy + 0x40, levelCode);
+	Exe.SetHex(phy + 0x80, refreshCode);
+	Exe.SetHex(phy + 0x100, stockCode);
+	$$(_, 2, 'Install the native aura gate and equipment-effect refresh');
+	const setPhy = check(0x00C44940, self.gates[1].stock);
+	const levelPhy = check(0x00C41950, self.gates[0].stock);
+	Exe.SetHex(levelPhy, assemble(0x00C41950, [{op: 'E9', target: levelGate}]));
+	Exe.SetHex(setPhy, assemble(0x00C44940, [{op: 'E9', target: refresh}]) + ' 90 90 90 90 90');
+	return true;
+};
+
+CostumeAuraReplacement.validate = () => Exe.BuildDate === 20250716;
+CostumeAuraReplacement.gates = [
+	{va: 0x00C41950, stock: '56 6A 6B 8B F1'},
+	{va: 0x00C44940, stock: '55 8B EC 6A FF 68 FD D8 F1 00'},
+	{va: 0x00C4496D, stock: '80 7D 0C 00 8D 87 FC 03 00 00'},
+	{va: 0x00C44A64, stock: '8B 4D 08 89 48 10 89 18 89 58 04'},
+	{va: 0x00C5A6B5, stock: '8B 47 04 8B D0 80 7A 0D 00'},
+	{va: 0x00C523A8, stock: '8B 8D 14 FF FF FF 50 8B 43 24 05 8A 09 00 00 50 E8 83 25 FF FF'},
+	{va: 0x00C41FA0, stock: '56 57 6A 00 6A 00 6A 00 6A 00 6A 00 6A 00 6A 00 6A 00 6A 00 8B F9 68 C8 00 00 00 6A 00 6A 6D'},
+	{va: 0x00C4197D, stock: '0F BF 86 10 02 00 00'}
+];
