@@ -1,0 +1,277 @@
+############################################################################
+#                                                                          #
+#   Copyright (C) ?-2023 *Various authors*                                 #
+#                                                                          #
+#   This file is a part of WARP project (specific to RO clients)           #
+#                                                                          #
+#   WARP is free software: you can redistribute it and/or modify           #
+#   it under the terms of the GNU General Public License as published by   #
+#   the Free Software Foundation, either version 3 of the License, or      #
+#   (at your option) any later version.                                    #
+#                                                                          #
+#   This program is distributed in the hope that it will be useful,        #
+#   but WITHOUT ANY WARRANTY; without even the implied warranty of         #
+#   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the          #
+#   GNU General Public License for more details.                           #
+#                                                                          #
+#   You should have received a copy of the GNU General Public License      #
+#   along with this program.  If not, see <http://www.gnu.org/licenses/>.  #
+#                                                                          #
+#                                                                          #
+############################################################################
+#                                                                          #
+#   Author(s)     : Neo-Mind, CrazyBebop                                   #
+#   Created Date  : 2020-08-26                                             #
+#   Last Modified : 2026-03-29                                             #
+#                                                                          #
+############################################################################
+
+ButtonVis:
+    title : BASIC BUTTON VISIBILITY
+    mutex : false
+    color : orangered
+    
+    patches:
+        - HideNewButtons:
+            title : Hide Buttons (New UI)
+            recommend : no
+            author : Neo-Mind,Skylove,Cremané
+            desc : "Hides selected buttons below the HP/SP bars in the Basic Info Window (new UI style). Lists <b>every</b> button this client has, so a button stays selectable whether or not the client already hides it; picking one that is already hidden simply does nothing, and the prompt says which those are. On the 2025-07-16 client the ones already hidden are <b>Battleground, Booking and Twitter</b> (GitHub #24). Do not pick the same button here and in <i>Show Buttons (New UI)</i> - that is rejected with an error naming it, rather than silently resolving one way."
+
+        - ShowNewButtons:
+            title : Show Buttons (New UI)
+            recommend : no
+            author : Neo-Mind,Skylove,Cremané
+            desc : Restores selected buttons below the HP/SP bars in the Basic Info Window (new UI style). Lists <b>every</b> button this client has; picking one that is already shown does nothing. Use it to bring back buttons the client hides by default, which on 2025-07-16 are <b>Battleground, Booking and Twitter</b>. Do not pick the same button here and in <i>Hide Buttons (New UI)</i> - that is rejected with an error naming it.
+
+CustomBtns:
+    title : CUSTOM BUTTONS
+    mutex : false
+    color : mediumseagreen
+
+    patches:
+        - CustomButtons:
+            title : Add your own buttons
+            recommend : no
+            author : CrazyBebop
+            desc : Adds extra buttons of your own to the row below the HP/SP bars in the Basic Info Window, beyond the 25 the client ships with. Each one is written as <b>iconName = behaves like</b>, where the icon name is also the file name - the client loads <b>bt_&lt;iconName&gt;.bmp</b> and <b>bt_&lt;iconName&gt;_press.bmp</b> from <b>data\texture\&lt;UI folder&gt;\menu_icon\</b> as 32x34 24-bit BMPs with magenta (FF00FF) transparent, so without those files the button draws blank. <b>behaves like</b> names one of the stock buttons and the new one does whatever that one does.
+
+CharCreation:
+    title : CHARACTER CREATION
+    mutex : false
+    
+    patches:
+        - CustomNewCharNameHeight:
+            title : Customize new Char Name field height
+            recommend : no
+            author : Andrei Karas (4144)
+            desc : Changes the height of the character name input field in the new character creation dialog. Adjust if the default size clips text or looks misaligned with custom fonts.
+        
+        - IncrNewCharHairs:
+            title : Increase char create Hair limits (Reforged)
+            recommend : no
+            author : Neo-Mind, CrazyBebop
+            desc : Pages the character creation hair picker so it can offer more than the built-in 23 styles. Max 128. Needs one thumbnail per extra style in <b>data\texture\&lt;UI&gt;\make_character_ver2\</b> (kRO ships 01 to 23 only). Pair with <i>Allow 65k Hair Styles</i>.
+        
+        - HairColorGuard:
+            title : Hair colour guard, and extra hair colours
+            recommend : no
+            author : CrazyBebop
+            desc : Ignores a hair colour in character creation when that style ships no matching <b>.pal</b> file. Without this the client shows a <i>Cannot find File</i> palette error and then <b>crashes</b> with an access violation, because it dereferences the palette it failed to load. Only affects hair colour in the creation window; nothing else is suppressed.<br><br>It also repaints the swatch row when a style change forces the colour back to <b>none</b>, so the lit swatch stops disagreeing with the character.<br><br>Then it asks <b>how many hair colours</b> the picker should offer. <b>9</b> is the client default and changes no layout at all. Above 9 the row keeps its size and gains a <b>tenth cell that pages to the next nine</b>, the way the hair style grid does; it wraps round to the first page at the end. The buttons move to a relocated array because a tenth would otherwise land on the gender button. Each added colour needs its own <b>.pal</b> files, or the guard above will refuse it, and its own <b>color&lt;NN&gt;_off/_over/_on.bmp</b> art under <b>data\texture\...\make_character_ver2\</b>, or the swatch falls back to the first face. Your server's <b>max hair colour</b> has to allow the range too.
+        
+        - CustomCharCreateId:
+            title : Customize job id in char create dialog
+            recommend : no
+            author : Andrei Karas (4144)
+            desc : Overrides the default starting job ID sent in the character creation packet. Use when your server starts new characters as a different class than Novice (e.g., Super Novice or a custom job).
+        
+        - FixLatestNCWin:
+            title : Fix latest new char window
+            recommend : yes
+            author : Neo-Mind
+            desc : Fixes visual issues in the latest character creation window, including a misaligned background image and off-center window positioning. Recommended for a clean character creation experience.
+
+DoramCharCreation:
+    title: CHARACTER CREATION (DORAM)
+    mutex: true
+    
+    patches:
+        - CustomCharCreateSecond:
+            title : Customize second job id in char create dialog
+            recommend : no
+            author : Andrei Karas (4144) , Neo-Mind
+            desc : Replaces the Doram race slot in the character creation window with a custom job ID of your choice. Use to offer an alternative race or class in the second creation slot.
+        
+        - NoDoramCreation:
+            title : Disable Doram character creation UI [Experimental]
+            recommend : no
+            author : Ai4rei/AN , Secret
+            desc : Removes the Doram race option from the character creation UI entirely. Server-side disabling is also recommended to prevent bypasses. Experimental -- may have visual quirks.
+
+CustomFriendWin:
+    title : FRIEND/PARTY WINDOW CUSTOMIZATION
+    mutex : false
+    
+    patches:
+        - CustomPartyLimit:
+            title : Customize party limit
+            recommend : no
+            author : CH.C (jchcc)
+            desc : Changes the maximum number of party members shown in the party window (Alt+Z). Increase this if your server supports larger parties than the default limit.
+        
+        - NoAdvAgencyInParty:
+            title : Remove Adventurer Agency from Party
+            recommend : no
+            author : Andrei Karas (4144) ,  X-EcutiOnner
+            desc : Removes the Adventurer Agency (party recruitment) button from the party window. Use on servers that do not support or want the automated party matching system.
+            
+CustomEquipWin:
+    title : EQUIP WINDOW CUSTOMIZATION
+    mutex : false
+    
+    patches:
+        - NoEquipSwap:
+            title : Remove Eq Swap button
+            recommend : no
+            author : Functor , Andrei Karas (4144) ,  X-EcutiOnner
+            desc : Removes the equipment swap button from the equipment window. Use on servers that do not support the gear swap feature or want a simpler equipment UI.
+        
+        - NoEquipWinTitle:
+            title : Remove Eq Window title
+            recommend : no
+            author : CH.C (jchcc), Andrei Karas (4144) , X-EcutiOnner
+            desc : Removes the title bar text from the equipment window. A cosmetic change for a cleaner equipment window appearance.
+
+        - DisableEquipAttrButton:
+            title : Disable Equipment Attribute Button
+            recommend : no
+            author : Functor, CH.C (jchcc), Andrei (4144), X-EcutiOnner, CrazyBebop
+            desc : Disables the Equipment Attribute (Properties) button in the Equipment Window so clicking it does nothing. Use on servers where the Equipment Properties panel is not applicable.
+
+CustomExpBars:
+    title : EXP BAR CUSTOMIZATION
+    mutex : false
+    
+    patches:
+        - CustomBarLimits:
+            title : Customize Experience bar limits
+            recommend : no
+            author : Neo-Mind
+            desc : Overrides the experience bar display limits for Base and Job levels using a custom configuration file. Required if your server has higher max levels than the client normally supports.
+        
+        - ShowExpNumbers:
+            title : Show Experience numbers
+            recommend : no
+            author : Neo-Mind
+            desc : Displays numeric Base and Job experience values directly on top of the EXP bars in the Basic Info Window. Shows exact numbers instead of just a progress bar.
+
+ReturnToLogin:
+    title : RETURN TO LOGIN
+    mutex : false
+
+    patches:
+        - DisConnToLogin:
+            title : Disconnect to Login Window
+            recommend : no
+            author : Neo-Mind , Andrei Karas (4144)
+            desc : Returns to the login window instead of closing the client when disconnected from the server. Lets players reconnect without having to relaunch the game.
+        
+#  RETIRED 2026-08-08 - dead on the 2025-07-16 client, proven, not assumed. Retired the way
+#  upstream retired NoHardCodedAddr (Network.yml:53): declaration commented, implementation and
+#  Nemo id table left intact, so re-enabling is uncommenting this block.
+#
+#  CancelToLogin - unsatisfiable AND redundant. `needs: RestoreLoginWindow`, which sits in the
+#                  same LoginMode MUTEX group as the UseOldLogin every profile here selects, so
+#                  it can never apply. And it is not needed: there is no button labelled
+#                  "Cancel" on character select (X, Delete Character, Game Start) - "the Cancel
+#                  Button case" is WARP's CODE-level name. The X already raises msgstringtable
+#                  3432 "Do you want to return to the login screen?" and returns to login
+#                  natively; this patch targets the branch raising entry 17 "Are you sure that
+#                  you want to quit?" ending in SendMsg(2)=quit. Verified on a build carrying
+#                  NEITHER ReturnToLogin patch.
+#                  RestoreLoginWindow itself was removed 2026-10-21: 07-16 draws its own
+#                  login window, so there is nothing to restore.
+#  * DisConnToLogin above is UNAFFECTED and stays - it is live in LGRO_2025-07-16_dev.yml.
+#
+#        - CancelToLogin:
+#            title : Cancel to Login Window
+#            recommend : yes
+#            author : Neo-Mind , Andrei Karas (4144)
+#            desc : Makes the Cancel button on the character selection screen go back to the login window instead of quitting the game entirely. Convenient for switching accounts without relaunching.
+#            needs : RestoreLoginWindow
+#
+ShowButton:
+    title : SHOW BUTTON
+    mutex : false
+    color : darkorange
+    
+    patches:
+        - ShowReplayBtn:
+            title : Always show Replay button in Service Select
+            recommend : no
+            author : Neo-Mind,Skylove
+            desc : Shows the Replay button on the Service Select screen, allowing players to browse and watch saved replay files. Normally hidden on most langtypes.
+        
+        - ShowRegisterBtn:
+            title : Always show Register button in Login
+            recommend : no
+            author : Neo-Mind
+            desc : Shows a Register button on the login screen for all langtypes. Clicking it opens the registration URL defined in clientinfo.xml's &lt;registrationweb&gt; tag and closes the client. Useful for directing new players to your registration page. On this client the Sign Up button is always there and opens that page, except at langtype 0, where it first asks whether to go to the official website (or, with a Gravity ID, opens Gravity's Korean signup); the patch makes langtype 0 open your page straight away.
+
+NoLetterLimit:
+    title : 4/6 LETTER LIMIT REMOVAL
+    mutex : false
+    
+    patches:
+        - NoCharnameLimit:
+            title : Remove 4/6 letter Character Name limit
+            recommend : no
+            author : Shinryo
+            desc : Removes the minimum 4-letter (or 6-letter on some langtypes) requirement for character names. Allows shorter names like "GM" or "Ace". Server-side limits may still apply.
+        
+        - NoUsernameLimit:
+            title : Remove 4/6 letter User Name limit
+            recommend : no
+            author : Shinryo
+            desc : Removes the minimum 4-letter (or 6-letter on some langtypes) requirement for account usernames. Server-side limits may still apply.
+        
+        - NoPasswordLimit:
+            title : Remove 4/6 letter Password limit
+            recommend : no
+            author : Shinryo
+            desc : Removes the minimum 4-letter (or 6-letter on some langtypes) requirement for passwords on the client side. Server-side limits may still apply.
+
+LicenseScreenVis:
+    title : LICENSE SCREEN VISIBILITY
+    mutex : true
+    color : darkorange
+    
+    patches:
+        - HideLicense:
+            title : Always hide License Screen
+            recommend : no
+            author : Shinryo , MS
+            desc : Skips the EULA/license agreement screen entirely on startup, going directly to the Service Select or login screen. Saves time for players on every launch.
+        
+        - ShowLicense:
+            title : Always show License Screen
+            recommend : no
+            author : Neo-Mind
+            desc : Forces the EULA/license agreement screen to show on every startup for all langtypes. Use if your server requires players to accept terms of service before playing.
+
+TraitStatusButton:
+    title: TRAIT STATUS BUTTON BEHAVIOR
+    mutex: false
+    
+    patches:
+        - DisableTraitStatusButton:
+            title : Disable Trait Status Button
+            recommend : no
+            author : Secret,Cremané
+            desc : Disables the Trait Status button in the Status Window so clicking it does nothing. Use on pre-4th job servers where the Trait Status panel is not applicable.
+        
+        - HideTraitStatusButton:
+            title : Hide Trait Status Button
+            recommend : no
+            author : Secret,Skylove
+            desc : Completely hides the Trait Status expansion button from the Status Window. Use on pre-4th job servers to remove the button entirely rather than just disabling it.

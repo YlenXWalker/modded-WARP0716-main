@@ -1,0 +1,183 @@
+/**************************************************************************\
+*                                                                          *
+*   Copyright (C) ?-2015 Ai4rei/AN, Shinryo                                *
+*   Copyright (C) 2013-2024 Neo Mind                                       *
+*   Copyright (C) 2017-2024 Andrei Karas (4144)                            *
+*                                                                          *
+*   This file is a part of WARP project (specific to RO clients)           *
+*                                                                          *
+*   WARP is free software: you can redistribute it and/or modify           *
+*   it under the terms of the GNU General Public License as published by   *
+*   the Free Software Foundation, either version 3 of the License, or      *
+*   (at your option) any later version.                                    *
+*                                                                          *
+*   This program is distributed in the hope that it will be useful,        *
+*   but WITHOUT ANY WARRANTY; without even the implied warranty of         *
+*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the          *
+*   GNU General Public License for more details.                           *
+*                                                                          *
+*   You should have received a copy of the GNU General Public License      *
+*   along with this program.  If not, see <http://www.gnu.org/licenses/>.  *
+*                                                                          *
+*                                                                          *
+|**************************************************************************|
+*                                                                          *
+*   Author(s)     : Ai4rei/AN, Shinryo, Neo-Mind, Andrei (4144)            *
+*   Created Date  : 2020-11-08                                             *
+*   Last Modified : 2024-08-14                                             *
+*                                                                          *
+\**************************************************************************/
+
+///
+/// \brief Change the conditional jump to JMP/NOP after Langtype Comparison inside CLoginMode::OnChangeState function.
+///        This ensures the Login Packet is always sent.
+///
+UseSSOLogin = function(_)
+{
+	$$(_, 1.1, `Ensure the LANGTYPE is loaded`)
+	LANGTYPE.load();
+
+	if (Exe.Version === 6) //VC6
+	{
+		$$(_, 1.2, `Find the Langtype comparison`)
+		const code =
+			MOV(AL, [POS3WC])      //mov al, byte ptr [g_passwordencrypt]
+		+	WC + WC                //test al, al ; (could be checked with CMP also. hence using wildcard)
+		+	JNE(POS2WC)            //jne _skip
+		+	MOV(EAX, [LANGTYPE])   //mov eax, dword ptr [g_serviceType]
+		+	WC + WC                //test eax, eax OR cmp eax, ebp
+		;
+		let isJNE = true;
+		let addr = Exe.FindHex(code +
+			JNE(POS2WC)            //jne _sendLP -> Send Login Packet (ID = 0x64)
+		);
+
+		if (addr < 0)
+		{
+			isJNE = false;
+			addr = Exe.FindHex(code +
+				JZ(WCp)            //jz _skipLP -> Skip sending Login Packet (ID = 0x64)
+			);
+		}
+		if (addr < 0)
+			throw Error("Langtype comparison not found <b>for (VC6)</b>");
+
+		if (isJNE)
+		{
+			$$(_, 1.3, `NOP out the 2nd JNE`)
+			Exe.SetNOPs(addr + code.byteCount(), 6);
+		}
+		else
+		{
+			$$(_, 1.4, `Enforce the JZ`)
+			Exe.SetJMP(addr + code.byteCount());
+		}
+	}
+	else //newer clients
+	{
+		$$(_, 2.1, `Find the Langtype comparison`)
+		let parts =
+		[ //0
+			CMP(BYTE_PTR, [POS4WC], 0) //cmp byte ptr [g_passwordencrypt], 0
+		+	JNE(POS2WC)                //jne _skip
+		
+		, //1
+			MOV(Exe.Version > 10       //mov regA, dword ptr [g_serviceType]
+				? R32
+				: EAX                  //regA will be EAX for older clients
+				, [LANGTYPE]
+			)
+		+	WC + WC                    //test eax, eax OR cmp eax, ebp
+		
+		, //2
+			JZ(POS2WC)                 //jz _sendSSO -> Send SSO Packet (ID = 0x825. was 0x2B0 in Old clients)
+		+	CMP(R32, 0x12)             //cmp regA, 12h ; ideally should be EAX but some clients have different register
+		+	JZ(POS2WC)                 //jz _sendSSO
+		];
+
+		let addr = Exe.FindHex(parts);
+		if (addr < 0 && ROC.FullVer == 14.29)
+		{
+			parts[0] =
+				PUSH_2                 //push 2
+			+	CALL(ALLWC)            //call func#1
+			+	MOV(ECX, R32)          //mov ecx, regA
+			+	CALL(ALLWC)            //call func#2
+			;
+			addr = Exe.FindHex(parts);
+		}
+		if (addr < 0)
+			throw Error("Langtype comparison not found <b>for (VC9+)</b>");
+
+		$$(_, 2.2, `Enforce the first JZ`)
+		Exe.SetJMP(addr + parts.byteCount(0, 1));
+	}
+
+	return true;
+};
+
+///
+/// \brief Enables use of the old 0x64 login packet.
+///        Was previously done as part of RestoreLoginWindow but newer clients dont have the login window interface.
+///
+UseOldLogin = function(_)
+{
+	$$(_, 1.1, `Ensure the LANGTYPE is loaded`)
+	LANGTYPE.load();
+
+	$$(_, 1.2, `Find the langtype comparison for sending login packet inside CLoginMode::ChangeState`)
+	let parts =
+	[ //0
+		CMP(BYTE_PTR, [POS4WC], 0) //cmp byte ptr [g_passwordencrypt], 0
+	+	JNE(POS2WC)                //jne _skip
+	
+	, //1
+		MOV(Exe.Version > 10       //mov regA, dword ptr [g_serviceType]
+			? R32
+			: EAX                  //regA will be EAX for older clients
+			, [LANGTYPE]
+		)
+	
+	, //2
+		WC + WC                    //test eax, eax OR cmp eax, ebp
+	+	JZ(POS2WC)                 //jz _sendSSO -> Send SSO Packet (ID = 0x825. was 0x2B0 in Old clients)
+	+	CMP(R32, 0x12)             //cmp regA, 12h ; ideally should be EAX but some clients have different register
+	+	JZ(POS2WC)                 //jz _sendSSO
+	];
+
+	let addr = Exe.FindHex(parts);
+	if (addr < 0 && ROC.FullVer == 14.29)
+	{
+		parts[0] =
+			PUSH_2                 //push 2
+		+	CALL(ALLWC)            //call func#1
+		+	MOV(ECX, R32)          //mov ecx, regA
+		+	CALL(ALLWC)            //call func#2
+		;
+		addr = Exe.FindHex(parts);
+	}
+	if (addr < 0)
+		throw Error("Langtype comparison missing");
+
+	$$(_, 1.3, `Set addr to location of the TEST/CMP`)
+	addr += parts.byteCount(0, 1);
+
+	$$(_, 2.1, `Set the amount of bytes to skip over`)
+	let nopCount = parts.byteCount(2);
+
+	$$(_, 2.2, `Ensure the instruction after the code is not another comparison. If so update the nopCount`)
+	const ins = Instr.FromAddr(addr + nopCount);
+	if (ins.Codes[0] === 0x83 && ins.MRM.RegO === 7)
+		nopCount += 9; //3 for CMP, 6 for JZ
+
+	$$(_, 2.3, `Now NOP it (technically it will just become a JMP inside)`)
+	Exe.SetNOPs(addr, nopCount);
+
+	return true;
+};
+
+///
+/// \brief Disable for Unneeded Clients - Only Latest clients have the new login window which needs the old packet
+///
+UseOldLogin.validate = () =>
+	Exe.BuildDate > 20100803 && !ROC.HasLWhidden;

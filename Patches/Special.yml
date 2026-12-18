@@ -1,0 +1,136 @@
+############################################################################
+#                                                                          #
+#   Copyright (C) ?-2023 *Various authors*                                 #
+#                                                                          #
+#   This file is a part of WARP project (specific to RO clients)           #
+#                                                                          #
+#   WARP is free software: you can redistribute it and/or modify           #
+#   it under the terms of the GNU General Public License as published by   #
+#   the Free Software Foundation, either version 3 of the License, or      #
+#   (at your option) any later version.                                    #
+#                                                                          #
+#   This program is distributed in the hope that it will be useful,        #
+#   but WITHOUT ANY WARRANTY; without even the implied warranty of         #
+#   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the          #
+#   GNU General Public License for more details.                           #
+#                                                                          #
+#   You should have received a copy of the GNU General Public License      #
+#   along with this program.  If not, see <http://www.gnu.org/licenses/>.  #
+#                                                                          #
+#                                                                          #
+############################################################################
+#                                                                          #
+#   Author(s)     : Neo-Mind, CrazyBebop                                   #
+#   Created Date  : 2020-08-26                                             #
+#   Last Modified : 2026-03-29                                             #
+#                                                                          #
+############################################################################
+
+CustomSpecials:
+    title : SPECIAL CUSTOMIZATIONS
+    mutex : false
+    color : deeppink
+    
+    patches:
+        - CustomShields:
+            title : Enable Custom Shields
+            recommend : no
+            author : Neo-Mind , CrazyBebop
+            desc : Enables custom shield sprites beyond the default set by loading shield definitions from lua files (similar to the Xray system). Required for servers with custom shield graphics.
+        
+        - CustomJobs:
+            title : Enable Custom Jobs (Reforged)
+            recommend : no
+            author : CrazyBebop
+            desc : Adds your own job classes to this client, beyond the official ones (job ids up to 9999). Each job's sprites, palettes, hands, name and other details come from seven JobInfo Lua files (PCIds, PCPaths, PCPals, PCHands, PCImfs, PCNames, PCFuncs); the Custom Jobs guide on warp.legacygamers.net shows how to write them. For Gravity's Druid line, use Enable Druid classes (2026) instead.
+
+        - EnableDruidClasses:
+            title : Enable Druid classes (2026)
+            recommend : no
+            author : CrazyBebop
+            desc : In beta, fixes are added with each update. Teaches this client Gravity's Druid line (Druid, Karnos, Alitea, their riding forms and the Werewolf/Wereraptor forms) the way the 2026 kRO clients know it, straight from data.grf with no Lua job files. Needs a server that has these jobs and a data.grf that carries their art. WARPGATE's English translation carries its five skill files, so a client that takes it answers No when the patch offers its own copies.
+
+        - QoL2026:
+            title : Quality of Life Changes (2026)
+            recommend : no
+            author : CrazyBebop
+            desc : In progress and experimental (still in beta), more are added with each update. Adds kRO 2026's quality-of-life changes, translated from kRO's own 2026 client. When you apply it, you choose which ones to add (all by default).
+
+        - RelaunchOnRestart:
+            title : Restart relaunches the client
+            recommend : no
+            author : CrazyBebop
+            desc : When a setting needs a client restart (resolution, window mode, Render Scaling) and you press OK, the client starts itself again with the same arguments, instead of opening the restart web address from msgstringtable (kRO points it at its official site, ROenglishRE at its GitHub page).
+
+        - CustomHomuns:
+            title : Enable Custom Homunculi
+            recommend : no
+            author : Neo-Mind
+            desc : Enables custom homunculus types beyond the official set using lua files. Uses the same <b>'ReqJobName'</b> function as custom jobs, so no extra configuration files are needed beyond the job lua.
+
+        - AddLuaOverrides:
+            title : Add Chris' lua overrides [Experimental]
+            recommend : no
+            author : llchrisll , Neo-Mind
+            desc : Loads additional lua override files by llchrisll that extend and patch the client's existing lua tables and functions. Adds quality-of-life improvements and fixes. See <a href="https://llchrisll.github.io/ROTPDocs/addons/cls/?h=lua">documentation</a> for the full list of changes. Experimental.
+
+        - AllowAPBarforAllJobs:
+            title : Allow AP Bar for all Jobs
+            recommend : no
+            author : Skylove, Singe-Horizontal
+            desc : Displays the AP (Activity Points) bar for all job classes, not just 4th jobs. Internally treats every class as a 4th job for the AP gauge check. Useful for servers that give AP to all classes.
+
+        - RemoveMaxNumbersLimit:
+            title : Remove the limit of max number displayed in damage/heal
+            recommend : no
+            author : 4144
+            desc : Removes the cap on displayed damage, healing, and other floating numbers. Without this, very large numbers get clamped to a maximum display value. Required for high-rate servers with large damage output.
+            
+        - AllHatEffectsWorldDepthOracle:
+            title : All HatEffects Screen-Size World Depth [QJS]
+            recommend : no
+            author : Louis T Steinhil
+            desc : "2025-07-16 build-specific global HatEffect depth patch, live validated on 2026-07-14. It preserves every original HatEffect STR resource, animation, actor attachment, metadata, teardown, screen-space position, apparent scale, and RHW. During only the two generic HatEffect render methods, vertices at/below actor-anchor Y retain a floor-safe four-quantum contact-biased depth; upper vertices reconstruct Y-up reciprocal depth using projection-matrix +0x10/+0x14 and convert it through 0x00554040. Native world STR NPCs remain unchanged."
+
+        - AllowDualWeaponSprites:
+            title : Dual-Wield Original Weapon Sprites [QJS]
+            recommend : no
+            author : Louis T Steinhil
+            desc : "Self-contained QJS/EXE patch; no weapon DLL is required. The D403A0 equipment hook drives the stock single-item loader for each equipped item and installs the original parallel SPR/ACT resources in native weapon slots 5 and 6 instead of generic combined types 25..30. A live-slot renderer bridge direction-preservingly maps blank item ACT actions 88..95 to populated actions 80..87. Off-hand-only equipment also receives its real item pair in slot 6. Applies to every valid item resource without an item-ID allowlist."
+
+        - AllowChatWhileBerserk:
+            title : Allow Chatting While Berserk
+            recommend : no
+            author : Stingor
+            desc : "Self-contained QJS/EXE patch. The client helper Status_IsBerserkActive (0x00D8E6C0) scans the local status-icon list for EFST_BERSERK (0x6B) and returns 1 while Berserk is up; every chat-channel handler in CModeMgr::SendMsg drops the outgoing CZ_REQUEST_CHAT (opcode 0xF3) on that 1, so the input clears but nothing is sent. Emotes use another command and stay usable. This forces the helper to always return 0, unblocking chat on every channel while Berserk without touching the item/skill Berserk restrictions. NOTE: removes ONLY the client gate; any server-side chat gate for SC_BERSERK must also be removed for chat to go through."
+
+        - RestoreSkillAttackAnimation:
+            title : Restore Skill Attack Animation
+            recommend : no
+            author : Stingor
+            desc : "Gives Sonic Blow and Arrow Vulcan back the attacker's sprite animation -- pick either one or both. Gravity never removed the animations themselves, only the routing that selected them: the client still plays it for Chain Crush Combo, and this sends the chosen skills back through the same path. Sound and effects were never affected."
+
+CustomSkills:
+    title : SKILL CUSTOMIZATIONS
+    mutex : false
+    color : deeppink
+    
+    patches:
+        - CustomPlayerSkills:
+            title : Enable Custom Player skills [Experimental]
+            recommend : no
+            author : Unknown
+            desc : Enables custom player skills beyond the official skill list by loading definitions from lua files. Required for servers that add new skills. Experimental -- may require careful lua configuration.
+        
+        - CustomHomunSkills:
+            title : Enable Custom Homunculus skills [Experimental]
+            recommend : no
+            author : Unknown
+            desc : Enables custom homunculus skills beyond the official list by loading definitions from lua files. Required for servers that add new homunculus abilities. Experimental.
+        
+        - CustomMerceSkills:
+            title : Enable Custom Mercenary skills [Experimental]
+            recommend : no
+            author : Unknown
+            desc : Enables custom mercenary skills beyond the official list by loading definitions from lua files. Required for servers that add new mercenary abilities. Experimental.
+

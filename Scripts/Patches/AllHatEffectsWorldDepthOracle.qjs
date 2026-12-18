@@ -1,0 +1,421 @@
+/**************************************************************************\
+*                                                                          *
+*   Copyright (C) 2026 Louis T Steinhil                                    *
+*                                                                          *
+*   This file is a part of WARP project (specific to RO clients)           *
+*                                                                          *
+*   WARP is free software: you can redistribute it and/or modify           *
+*   it under the terms of the GNU General Public License as published by   *
+*   the Free Software Foundation, either version 3 of the License, or      *
+*   (at your option) any later version.                                    *
+*                                                                          *
+*   This program is distributed in the hope that it will be useful,        *
+*   but WITHOUT ANY WARRANTY; without even the implied warranty of         *
+*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the           *
+*   GNU General Public License for more details.                           *
+*                                                                          *
+|**************************************************************************|
+*                                                                          *
+*   Author(s)     : Louis T Steinhil                                       *
+*   Created Date  : 2026-07-14                                             *
+*   Last Modified : 2026-07-14                                             *
+*                                                                          *
+*   Description   : Gives every HatEffect STR in the 2025-07-16 client     *
+*                   world-derived normalized vertex depth while preserving *
+*                   its original screen-space position and scale. Upper    *
+*                   vertices reconstruct Y-up world depth; floor-side      *
+*                   vertices retain a bounded camera-facing contact bias.  *
+*                                                                          *
+*   This build-specific oracle passed live occlusion and zoom validation.  *
+*                                                                          *
+*   2026-11-05 (CrazyBebop, WARP0716 #77): the camera-facing nudge now     *
+*   follows the camera the way the wearer's own sprite layers do, so an    *
+*   effect stays in front of its wearer at any zoom.                       *
+*                                                                          *
+\**************************************************************************/
+
+const AllHatEffectsWorldDepthOracleStatic = {
+	BuildDate: 20250716,
+	RenderCallNoArgVir: 0x00AFE41C,
+	RenderCallNoArgBytes: "E8 2F A3 FD FF",
+	RenderCallArgVir: 0x00AFE52B,
+	RenderCallArgBytes: "E8 20 A2 FD FF",
+	ScreenLayerLoopVir: 0x00AD8750,
+	AnchorProjectionVir: 0x00AD8D91,
+	AnchorProjectionBytes: "E8 1A B4 A7 FF",
+	ScreenNearDepthVir: 0x00AD93C5,
+	ScreenNearDepthBytes: "C7 42 EC C8 1C 02 38",
+	ScreenLayerBiasVir: 0x00AD9308,
+	ScreenLayerBiasBytes: "F3 0F 59 1D E4 6A FD 00",
+	DepthHookVir: 0x00AD93D4,
+	DepthHookBytes: "F3 0F 10 45 9C",
+	DepthStockContinueVir: 0x00AD93D9,
+	DepthConvertedContinueVir: 0x00AD93E2,
+	WorldDepthConvertVir: 0x00554040,
+	WorldDepthConvertCallVir: 0x00AD8B7D,
+	WorldDepthConvertCallBytes: "E8 BE B4 A7 FF",
+	RenderContextPtrVir: 0x012515F8,
+	NativeDepthQuantumVir: 0x00FD6AE4,
+	NativeAbsMaskVir: 0x00FD5D60,
+	ContactDepthBiasBits: 0x3827C5AC,
+	// The wearer's sprite layers sit (layers drawn + 3) * [0x01228A94] + scale * [0x01228A98] in front of its
+	// own plane (0x00C40C20), and CCamera::SmoothUpdate rewrites both every frame in proportion to 1 / camera
+	// distance (0x00A7ADFE, 0x00A7AE14). A fixed nudge therefore lost to the wearer when zoomed in (#77).
+	LayerQuantumVir: 0x01228A94,
+	ScaleQuantumVir: 0x01228A98,
+	LayerQuantumWriteVir: 0x00A7ADFE,
+	LayerQuantumWriteBytes: "F3 0F 11 05 94 8A 22 01",
+	ScaleQuantumWriteVir: 0x00A7AE14,
+	ScaleQuantumWriteBytes: "F3 0F 11 0D 98 8A 22 01",
+	WearerLayerBiasReadVir: 0x00C40FC2,
+	WearerLayerBiasReadBytes: "F3 0F 59 05 94 8A 22 01",
+	WearerScaleBiasReadVir: 0x00C40C56,
+	WearerScaleBiasReadBytes: "F3 0F 59 05 98 8A 22 01",
+	// The wearer's sprite stands up by a linear depth tilt per screen pixel, also camera-written:
+	// w(y) = w(anchor) + (y - anchorY) * [0x011DD478] (0x00C40C20 with its last argument 0).
+	SpriteTiltVir: 0x011DD478,
+	SpriteTiltWriteVir: 0x00A7ADA1,
+	SpriteTiltWriteBytes: "D9 1D 78 D4 1D 01",
+	WearerTiltReadVir: 0x00C4102B,
+	WearerTiltReadBytes: "F3 0F 59 25 78 D4 1D 01",
+	OneBits: 0x3F800000,
+	WearerLayerSpanBits: 0x41400000,   // 12.0: 3 + up to 8 layers drawn + 1 to spare
+	WearerScaleSpanBits: 0x3F800000,   // 1.0: a player is drawn at about 0.95
+	CaveSize: 0x160,
+	ContactBiasOffset: 0x04,
+	WrapperOffset: 0x08,
+	DepthBiasOffset: 0x28,
+	WearerLayerSpanOffset: 0x2C,
+	WearerScaleSpanOffset: 0x30,
+	OneOffset: 0x34,
+	DepthBridgeOffset: 0x40,
+	WrapperSize: 32,
+	DepthBridgeSize: 243
+};
+
+AllHatEffectsWorldDepthOracleStatic.normalizeHex = function(hex)
+{
+	return (hex || "").replace(/\s+/g, " ").trim().toUpperCase();
+};
+
+AllHatEffectsWorldDepthOracleStatic.assertBytes = function(label, virAddr, expected)
+{
+	const phyAddr = Exe.Vir2Phy(virAddr, CODE);
+	if (phyAddr < 0)
+		throw Error(`AllHatEffectsWorldDepthOracle: ${label} is not mapped`);
+
+	const normalized = AllHatEffectsWorldDepthOracleStatic.normalizeHex(expected);
+	const size = normalized.split(" ").length;
+	const actual = AllHatEffectsWorldDepthOracleStatic.normalizeHex(
+		Exe.GetHex(phyAddr, size)
+	);
+	if (actual !== normalized)
+		throw Error(
+			`AllHatEffectsWorldDepthOracle: ${label} mismatch, got ${actual}`
+		);
+	return phyAddr;
+};
+
+// The camera globals the wearer's sprite depth reads, and the camera update that writes them.
+AllHatEffectsWorldDepthOracleStatic.assertWearerBias = function()
+{
+	const state = AllHatEffectsWorldDepthOracleStatic;
+	state.assertBytes("camera layer-depth quantum write", state.LayerQuantumWriteVir, state.LayerQuantumWriteBytes);
+	state.assertBytes("camera scale-depth quantum write", state.ScaleQuantumWriteVir, state.ScaleQuantumWriteBytes);
+	state.assertBytes("wearer layer-depth bias read", state.WearerLayerBiasReadVir, state.WearerLayerBiasReadBytes);
+	state.assertBytes("wearer scale-depth bias read", state.WearerScaleBiasReadVir, state.WearerScaleBiasReadBytes);
+	state.assertBytes("camera sprite-tilt write", state.SpriteTiltWriteVir, state.SpriteTiltWriteBytes);
+	state.assertBytes("wearer sprite-tilt read", state.WearerTiltReadVir, state.WearerTiltReadBytes);
+};
+
+AllHatEffectsWorldDepthOracleStatic.byteCount = function(hex)
+{
+	const compact = (hex || "").replace(/\s+/g, "");
+	if ((compact.length & 1) !== 0)
+		throw Error("AllHatEffectsWorldDepthOracle: odd generated hex length");
+	return compact.length / 2;
+};
+
+AllHatEffectsWorldDepthOracleStatic.rel32 = function(opcode, targetVir, sourceVir)
+{
+	return opcode + (targetVir - (sourceVir + 5)).toHex(4);
+};
+
+AllHatEffectsWorldDepthOracleStatic.rel8 = function(opcode, targetVir, sourceVir)
+{
+	const relative = targetVir - (sourceVir + 2);
+	if (relative < -128 || relative > 127)
+		throw Error(`AllHatEffectsWorldDepthOracle: rel8 out of range ${relative}`);
+	return opcode + (relative & 0xFF).toHex(1);
+};
+
+AllHatEffectsWorldDepthOracle = function(_)
+{
+	const state = AllHatEffectsWorldDepthOracleStatic;
+	if (Exe.BuildDate !== state.BuildDate)
+		throw Error("AllHatEffectsWorldDepthOracle supports only the 2025-07-16 client");
+
+	$$(_, 1, `Verify HatEffect render calls and the screen-STR depth path`);
+	const renderCallNoArgPhy = state.assertBytes(
+		"HatEffect no-argument render call",
+		state.RenderCallNoArgVir,
+		state.RenderCallNoArgBytes
+	);
+	const renderCallArgPhy = state.assertBytes(
+		"HatEffect argument render call",
+		state.RenderCallArgVir,
+		state.RenderCallArgBytes
+	);
+	state.assertBytes(
+		"screen-STR anchor projection",
+		state.AnchorProjectionVir,
+		state.AnchorProjectionBytes
+	);
+	state.assertBytes(
+		"screen-STR constant near depth",
+		state.ScreenNearDepthVir,
+		state.ScreenNearDepthBytes
+	);
+	state.assertBytes(
+		"screen-STR native layer-depth quantum",
+		state.ScreenLayerBiasVir,
+		state.ScreenLayerBiasBytes
+	);
+	const depthHookPhy = state.assertBytes(
+		"screen-STR reciprocal-depth load",
+		state.DepthHookVir,
+		state.DepthHookBytes
+	);
+	state.assertBytes(
+		"native normalized-depth conversion call",
+		state.WorldDepthConvertCallVir,
+		state.WorldDepthConvertCallBytes
+	);
+	state.assertWearerBias();
+
+	$$(_, 2, `Build the HatEffect render scope and normalized-depth bridge`);
+	const [cavePhy, caveVir] = Exe.Allocate(state.CaveSize, 0x10);
+	const flagPhy = cavePhy;
+	const flagVir = caveVir;
+	const contactBiasPhy = cavePhy + state.ContactBiasOffset;
+	const contactBiasVir = caveVir + state.ContactBiasOffset;
+	const wrapperPhy = cavePhy + state.WrapperOffset;
+	const wrapperVir = caveVir + state.WrapperOffset;
+	const depthBridgePhy = cavePhy + state.DepthBridgeOffset;
+	const depthBridgeVir = caveVir + state.DepthBridgeOffset;
+	const depthBiasVir = caveVir + state.DepthBiasOffset;
+	const layerSpanVir = caveVir + state.WearerLayerSpanOffset;
+	const scaleSpanVir = caveVir + state.WearerScaleSpanOffset;
+	const oneVir = caveVir + state.OneOffset;
+
+	Exe.SetUint32(flagPhy, 0);
+	Exe.SetUint32(contactBiasPhy, state.ContactDepthBiasBits);
+	Exe.SetUint32(cavePhy + state.DepthBiasOffset, state.ContactDepthBiasBits);
+	Exe.SetUint32(cavePhy + state.WearerLayerSpanOffset, state.WearerLayerSpanBits);
+	Exe.SetUint32(cavePhy + state.WearerScaleSpanOffset, state.WearerScaleSpanBits);
+	Exe.SetUint32(cavePhy + state.OneOffset, state.OneBits);
+
+	// The wrapper scopes the global depth hook to the two generic HatEffect
+	// render methods. The original screen-space STR loop still owns position,
+	// size, animation, texture, UV, color, blend state, and submission.
+	const wrapperCode =
+		"C7 05 " + flagVir.toHex(4) + " 01 00 00 00 " +
+		"FF 74 24 04 " +
+		state.rel32("E8", state.ScreenLayerLoopVir, wrapperVir + 14) +
+		"C7 05 " + flagVir.toHex(4) + " 00 00 00 00 " +
+		"C2 04 00";
+	const wrapperSize = state.byteCount(wrapperCode);
+	if (wrapperSize !== state.WrapperSize)
+		throw Error(`AllHatEffectsWorldDepthOracle: wrapper size ${wrapperSize}`);
+	Exe.SetHex(wrapperPhy, state.normalizeHex(wrapperCode));
+
+	// AD8C40 already obtains the actor projection from 005541B0. Keep its stock
+	// layer-biased RHW at vertex +0C. For vertex Z, pixels at/below the projected
+	// actor anchor retain a four-quantum contact-biased anchor plane, preventing
+	// floor intersection and shallow wall contact from consuming the sprite.
+	// As shipped, upper pixels reconstructed reciprocal depth along the Y-up axis:
+	//
+	//   rhw' = rhw * (m5*(y-cy) - m4*sy) /
+	//                (m5*(anchorY-cy) - m4*sy)
+	//
+	// (the algebraic inverse of the native 005541B0 Y projection; see #77). A
+	// four-native-quantum contact tolerance is tiny relative to the stock
+	// always-on-top Z, but lets attached visuals survive touching geometry.
+	//
+	// #77 (2026-11-05): the effect is now depth-modelled as one more layer of its
+	// wearer. The wearer's sprite (0x00C40C20) stands up by a LINEAR tilt,
+	//   w(y) = 1 / rhw(anchor) + (y - anchorY) * [0x011DD478]
+	// and its layers are nudged toward the camera by camera-scaled quanta. The
+	// exact reconstruction above drifted from that tilt up close, and the fixed
+	// nudge lost to the wearer's layers, so the wearer covered its own effect.
+	// Upper vertices now use the wearer's tilt; every vertex gets the nudge
+	//   max(contact, 12 * [0x01228A94] + 1.0 * [0x01228A98])
+	// recomputed from the live camera globals: just in front of the wearer's
+	// layers at any zoom, never less than the original nudge, so what hides
+	// the wearer's sprite (walls, buildings, trees) still hides the effect.
+	const depthBridgeHead =
+		"83 3D " + flagVir.toHex(4) + " 00 " +
+		"75 0A " +
+		"F3 0F 10 45 9C " +
+		state.rel32("E9", state.DepthStockContinueVir, depthBridgeVir + 14) +
+		"F3 0F 10 45 9C " +
+		"F3 0F 5C C3 " +
+		"F3 0F 11 42 F0 " +
+		"83 EC 14 " +
+		"F3 0F 11 4C 24 04 " +
+		"F3 0F 11 64 24 08 " +
+		"F3 0F 11 6C 24 0C " +
+		"F3 0F 11 74 24 10 " +
+		"F3 0F 10 2D " + state.LayerQuantumVir.toHex(4) + " " +   // movss xmm5, layer quantum
+		"F3 0F 59 2D " + layerSpanVir.toHex(4) + " " +            // mulss xmm5, 12.0
+		"F3 0F 10 35 " + state.ScaleQuantumVir.toHex(4) + " " +   // movss xmm6, scale quantum
+		"F3 0F 59 35 " + scaleSpanVir.toHex(4) + " " +            // mulss xmm6, 1.0
+		"F3 0F 58 EE " +                                           // addss xmm5, xmm6
+		"F3 0F 5F 2D " + contactBiasVir.toHex(4) + " " +          // maxss xmm5, contact
+		"F3 0F 11 2D " + depthBiasVir.toHex(4) + " " +            // movss [nudge], xmm5
+		"F3 0F 10 45 9C " +
+		"F3 0F 58 05 " + depthBiasVir.toHex(4) + " " +
+		"F3 0F 10 62 E8 " +
+		"0F 2F 65 C4 ";
+	// Upper vertices (above the anchor on screen): the wearer's linear tilt.
+	const uprightDepthHead =
+		"F3 0F 5C 65 C4 " +                                       // subss xmm4, [ebp-3C]  y - anchorY
+		"F3 0F 59 25 " + state.SpriteTiltVir.toHex(4) + " " +    // mulss xmm4, tilt
+		"F3 0F 10 2D " + oneVir.toHex(4) + " " +                 // movss xmm5, 1.0
+		"F3 0F 5E 6D 9C " +                                       // divss xmm5, [ebp-64]  anchor w
+		"F3 0F 58 E5 ";                                           // addss xmm4, xmm5      w at y
+	const uprightDepthGuard =
+		"0F 2F 25 " + oneVir.toHex(4) + " ";                     // comiss xmm4, 1.0 (else keep the anchor plane)
+	const uprightDepthTail =
+		"F3 0F 10 2D " + oneVir.toHex(4) + " " +                 // movss xmm5, 1.0
+		"F3 0F 5E EC " +                                          // divss xmm5, xmm4      rhw at y
+		"F3 0F 58 2D " + depthBiasVir.toHex(4) + " " +           // addss xmm5, nudge
+		"0F 28 C5 ";                                              // movaps xmm0, xmm5
+	const depthConvertVir = depthBridgeVir +
+		state.byteCount(depthBridgeHead) + 2 +
+		state.byteCount(uprightDepthHead) +
+		state.byteCount(uprightDepthGuard) + 2 +
+		state.byteCount(uprightDepthTail);
+	const depthBridgeBeforeCall =
+		depthBridgeHead +
+		state.rel8(
+			"73",
+			depthConvertVir,
+			depthBridgeVir + state.byteCount(depthBridgeHead)
+		) +
+		uprightDepthHead +
+		uprightDepthGuard +
+		state.rel8(
+			"76",
+			depthConvertVir,
+			depthBridgeVir + state.byteCount(depthBridgeHead) + 2 +
+				state.byteCount(uprightDepthHead) +
+				state.byteCount(uprightDepthGuard)
+		) +
+		uprightDepthTail +
+		"F3 0F 11 04 24 ";
+	const depthConvertCallVir = depthBridgeVir +
+		state.byteCount(depthBridgeBeforeCall);
+	const depthBridgeAfterCall =
+		"F3 0F 10 4C 24 04 " +
+		"F3 0F 10 64 24 08 " +
+		"F3 0F 10 6C 24 0C " +
+		"F3 0F 10 74 24 10 " +
+		"D9 5A EC " +
+		"83 C4 14 ";
+	const depthBridgeBeforeReturn =
+		depthBridgeBeforeCall +
+		state.rel32("E8", state.WorldDepthConvertVir, depthConvertCallVir) +
+		depthBridgeAfterCall;
+	const depthBridgeCode =
+		depthBridgeBeforeReturn +
+		state.rel32(
+			"E9",
+			state.DepthConvertedContinueVir,
+			depthBridgeVir + state.byteCount(depthBridgeBeforeReturn)
+		);
+	const depthBridgeSize = state.byteCount(depthBridgeCode);
+	if (depthBridgeSize !== state.DepthBridgeSize)
+		throw Error(`AllHatEffectsWorldDepthOracle: depth bridge size ${depthBridgeSize}`);
+	Exe.SetHex(depthBridgePhy, state.normalizeHex(depthBridgeCode));
+
+	$$(_, 3, `Activate HatEffect-scoped depth conversion`);
+	Exe.SetCALL(renderCallNoArgPhy, wrapperVir, 0);
+	Exe.SetCALL(renderCallArgPhy, wrapperVir, 0);
+	Exe.SetJMP(depthHookPhy, depthBridgeVir, 0);
+
+	if (typeof PatchDiagnostics !== "undefined" && PatchDiagnostics &&
+		typeof PatchDiagnostics.add === "function")
+	{
+		PatchDiagnostics.add("AllHatEffectsWorldDepthOracle.Static", {
+			renderCallNoArgVir: state.RenderCallNoArgVir,
+			renderCallArgVir: state.RenderCallArgVir,
+			screenLayerLoopVir: state.ScreenLayerLoopVir,
+			anchorProjectionVir: state.AnchorProjectionVir,
+			screenNearDepthVir: state.ScreenNearDepthVir,
+			renderContextPtrVir: state.RenderContextPtrVir,
+			nativeDepthQuantumVir: state.NativeDepthQuantumVir,
+			contactBiasVir,
+			depthHookVir: state.DepthHookVir,
+			flagVir,
+			wrapperVir,
+			depthBridgeVir
+		});
+	}
+
+	return true;
+};
+
+AllHatEffectsWorldDepthOracle.validate = function()
+{
+	const state = AllHatEffectsWorldDepthOracleStatic;
+	if (Exe.BuildDate !== state.BuildDate)
+		return false;
+
+	try
+	{
+		state.assertBytes(
+			"HatEffect no-argument render call",
+			state.RenderCallNoArgVir,
+			state.RenderCallNoArgBytes
+		);
+		state.assertBytes(
+			"HatEffect argument render call",
+			state.RenderCallArgVir,
+			state.RenderCallArgBytes
+		);
+		state.assertBytes(
+			"screen-STR anchor projection",
+			state.AnchorProjectionVir,
+			state.AnchorProjectionBytes
+		);
+		state.assertBytes(
+			"screen-STR constant near depth",
+			state.ScreenNearDepthVir,
+			state.ScreenNearDepthBytes
+		);
+		state.assertBytes(
+			"screen-STR native layer-depth quantum",
+			state.ScreenLayerBiasVir,
+			state.ScreenLayerBiasBytes
+		);
+		state.assertBytes(
+			"screen-STR reciprocal-depth load",
+			state.DepthHookVir,
+			state.DepthHookBytes
+		);
+		state.assertBytes(
+			"native normalized-depth conversion call",
+			state.WorldDepthConvertCallVir,
+			state.WorldDepthConvertCallBytes
+		);
+		state.assertWearerBias();
+	}
+	catch (error)
+	{
+		console.warn(String(error));
+		return false;
+	}
+
+	return true;
+};
