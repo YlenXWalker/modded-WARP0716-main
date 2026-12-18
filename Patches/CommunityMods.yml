@@ -8,3 +8,12 @@ CommunityTextMods:
       author: Louis T Steinhil
       desc: Stores PC RGB values with the bounded EXTN exact-text entries and applies them only around matching non-shadow
         TextOutW player-name draws. No text DLL, recv hook, or runtime patching is used.
+  - CustomExtName:
+      title: Enable 128-byte Entity Names
+      recommend: false
+      author: Louis T Steinhil
+      desc: Supports 128-byte player, guild, party, mob, companion and NPC display names on 2025-07-16 with the paired server
+        protocol. BG queue identifiers, clan labels and Gold PC service tokens use stock limits; player references remain
+        extended in every adapted system. The 657-byte 0x0BB7 packet carries one canonical name field and guarded static adapters
+        preserve the native handler contracts. Mob information still uses the client's supported Group Title/ID row while
+        the stock mob name remains separate. No CNameInfo mutation, text DLL, recv hook, or runtime patching is used.
