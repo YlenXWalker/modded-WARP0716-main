@@ -236,3 +236,6 @@
 367 : MoreBodyStyles
 368 : QoL2026
 369 : RelaunchOnRestart
+
+# Community release patches. Existing upstream numeric IDs stay unchanged.
+45003 : CustomPlayerNameColor
