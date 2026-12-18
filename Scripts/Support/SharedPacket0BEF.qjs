@@ -1,0 +1,294 @@
+/**************************************************************************\
+*                                                                          *
+*   Copyright (C) 2026 Louis T Steinhil                                    *
+*                                                                          *
+*   This file is a part of WARP project (specific to RO clients)           *
+*                                                                          *
+*   WARP is free software: you can redistribute it and/or modify           *
+*   it under the terms of the GNU General Public License as published by   *
+*   the Free Software Foundation, either version 3 of the License, or      *
+*   (at your option) any later version.                                    *
+*                                                                          *
+*   This program is distributed in the hope that it will be useful,        *
+*   but WITHOUT ANY WARRANTY; without even the implied warranty of         *
+*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the          *
+*   GNU General Public License for more details.                           *
+*                                                                          *
+*   You should have received a copy of the GNU General Public License      *
+*   along with this program.  If not, see <http://www.gnu.org/licenses/>.  *
+*                                                                          *
+|**************************************************************************|
+*                                                                          *
+*   Author(s)     : Louis T Steinhil                                       *
+*   Created Date  : 2026-12-07                                             *
+*   Last Modified : 2026-12-07                                             *
+*   Description   : Shared 2025-07-16 map receive route for 0x0BEF.        *
+*                   Retains stock fallback and legacy v4 cells while       *
+*                   selected modules supply their own handlers.            *
+*   Evidence      : docs/item-collection-ui-qjs-contract.md                *
+*   Verifier      : tools/verify_shared_packet_0bef.py                     *
+*                                                                          *
+\**************************************************************************/
+
+
+SharedPacket0BEF = {
+	GlobalKey: "AutoHuntPincode.Packet0BEF.Router.Global.v1",
+	CanonicalKey: "SharedPacket0BEF.Router.v4",
+	LegacyKeys: [
+		"SharedPacket0BEF.Router.v3",
+		"AutoCombatUI.Packet0BEF.Router.v2",
+		"AutoSupportUI.Packet0BEF.Router.v2",
+		"InGamePincodeUI.Packet0BEF.Router.v2"
+	],
+	ExtensionKey: "SharedPacket0BEF.Extensions.v1",
+	PacketId: 0x0BEF,
+	PacketBuffer: 0x015E8198,
+	EntryVir: 0x00CAA2E0 + (0x0BEF - 0x73) * 4,
+	DefaultHandler: 0x00CAA2B7,
+	MainLoopReturn: 0x00C9E1DD,
+	// Native comparison order differs from the persisted cell layout.
+	Protocols: [
+		["ahui", 0x49554841, 0],
+		["asui", 0x49555341, 12],
+		["pincode", 0x434E4950, 4],
+		["coui", 0x49554F43, 8]
+	]
+};
+
+SharedPacket0BEF.get = function()
+{
+	return CACHE.get(this.CanonicalKey);
+};
+
+SharedPacket0BEF.begin = function(patchName)
+{
+	CACHE.addUser(this.GlobalKey, patchName);
+	Exe.ActivateGlobal();
+	Exe.BeginTag(CACHE.getTag(this.GlobalKey));
+};
+
+SharedPacket0BEF.end = function(patchName)
+{
+	Exe.EndTag();
+	Exe.ActivePatch = patchName;
+};
+
+SharedPacket0BEF.withOwner = function(patchName, write)
+{
+	this.begin(patchName);
+	try
+	{
+		return write();
+	}
+	finally
+	{
+		this.end(patchName);
+	}
+};
+
+SharedPacket0BEF.publish = function(route)
+{
+	CACHE.put(this.CanonicalKey, route);
+	for (const key of this.LegacyKeys)
+		CACHE.put(key, route);
+};
+
+SharedPacket0BEF.isCurrent = function(route, entryVir)
+{
+	return !!route && route.entryVir === entryVir &&
+		Number.isInteger(route.routerVir) &&
+		Number.isInteger(route.fallbackCellPhy) &&
+		Number.isInteger(route.fallbackCellVir) &&
+		this.Protocols.every(([name]) =>
+			Number.isInteger(route[name + "HandlerCellPhy"]) &&
+			Number.isInteger(route[name + "HandlerCellVir"]));
+};
+
+SharedPacket0BEF.readLegacyCell = function(route, name)
+{
+	const phy = route[name + "HandlerCellPhy"];
+	if (Number.isInteger(phy))
+		return Exe.GetUint32(phy);
+	const vir = route[name + "HandlerCellVir"];
+	if (!Number.isInteger(vir))
+		return 0;
+	const mapped = Exe.Vir2Phy(vir);
+	return mapped < 0 ? 0 : Exe.GetUint32(mapped);
+};
+
+SharedPacket0BEF.emitHeader = function(a)
+{
+	a.emit(0x9C, 0x60, 0xBE); a.dword(this.PacketBuffer);
+	a.emit(0x66, 0x81, 0x3E, this.PacketId, this.PacketId >>> 8);
+	a.jcc(0x85, "fallback");
+	a.emit(0x66, 0x83, 0x7E, 2, 8);
+	a.jcc(0x82, "fallback");
+};
+
+SharedPacket0BEF.allocateCode = function(a)
+{
+	const [phy, vir] = Exe.Allocate(a.bytes.length, 0x10);
+	Exe.SetHex(phy, a.finish(vir));
+	return {phy, vir};
+};
+
+SharedPacket0BEF.build = function(route)
+{
+	const a = ExtNameStaticAsm.asm();
+	this.emitHeader(a);
+	for (const [name, magic] of this.Protocols)
+	{
+		a.emit(0x81, 0x7E, 4); a.dword(magic);
+		a.jcc(0x84, name);
+	}
+	a.jmp("fallback");
+	for (const [name] of this.Protocols)
+	{
+		const cell = route[name + "HandlerCellVir"];
+		a.label(name);
+		a.emit(0xA1); a.dword(cell);
+		a.emit(0x85, 0xC0); a.jcc(0x84, "fallback");
+		a.emit(0x61, 0x9D, 0xA1); a.dword(cell);
+		a.emit(0xFF, 0xE0);
+	}
+	a.label("fallback");
+	a.emit(0x61, 0x9D, 0xA1); a.dword(route.fallbackCellVir);
+	a.emit(0xFF, 0xE0);
+	return a;
+};
+
+// Call while the shared tag is active. The first installer owns layout and
+// fallback. Later features supply only their handler cells or extensions.
+SharedPacket0BEF.ensure = function(entryVir, entryPhy, collectionHandler)
+{
+	if (entryVir !== this.EntryVir || entryPhy < 0)
+		throw Error("SharedPacket0BEF: unexpected 2025-07-16 dispatcher entry");
+
+	const cached = this.get();
+	const legacy = cached && cached.entryVir === entryVir ? cached :
+		this.LegacyKeys.map(key => CACHE.get(key)).find(route => route && route.entryVir === entryVir);
+	if (this.isCurrent(legacy, entryVir))
+	{
+		if (collectionHandler !== undefined)
+			Exe.SetUint32(legacy.couiHandlerCellPhy, collectionHandler);
+		if (Exe.GetUint32(entryPhy) !== legacy.routerVir)
+			Exe.SetUint32(entryPhy, legacy.routerVir);
+		this.publish(legacy);
+		return legacy;
+	}
+
+	const current = Exe.GetUint32(entryPhy);
+	let fallback = current === this.DefaultHandler ? this.MainLoopReturn : current;
+	if (legacy)
+	{
+		if (Number.isInteger(legacy.fallbackCellPhy))
+			fallback = Exe.GetUint32(legacy.fallbackCellPhy);
+		else if (Number.isInteger(legacy.fallbackVir))
+			fallback = legacy.fallbackVir;
+	}
+	if (Exe.Vir2Phy(fallback, CODE) < 0)
+		throw Error("SharedPacket0BEF: invalid stock or migrated fallback");
+
+	const handlers = {};
+	for (const [name] of this.Protocols)
+	{
+		if (name === "coui" && collectionHandler !== undefined)
+		{
+			handlers[name] = collectionHandler;
+			continue;
+		}
+		handlers[name] = legacy ? this.readLegacyCell(legacy, name) : 0;
+		if (handlers[name] && Exe.Vir2Phy(handlers[name], CODE) < 0)
+			throw Error("SharedPacket0BEF: invalid " + name + " handler");
+	}
+
+	const [phy, vir] = Exe.Allocate(20, 4);
+	const route = {version: 4, entryVir, entryPhy, fallbackCellPhy: phy + 16,
+		fallbackCellVir: vir + 16, fallbackVir: fallback};
+	for (const [name, , offset] of this.Protocols)
+	{
+		route[name + "HandlerCellPhy"] = phy + offset;
+		route[name + "HandlerCellVir"] = vir + offset;
+		Exe.SetUint32(phy + offset, handlers[name]);
+	}
+	Exe.SetUint32(route.fallbackCellPhy, fallback);
+	const router = this.allocateCode(this.build(route));
+	route.routerPhy = router.phy;
+	route.routerVir = router.vir;
+	if (Exe.GetUint32(entryPhy) !== current)
+		throw Error("SharedPacket0BEF: dispatcher entry changed during installation");
+	Exe.SetUint32(entryPhy, route.routerVir);
+	this.publish(route);
+	return route;
+};
+
+SharedPacket0BEF.registerExtension = function(patchName, magic, handlerVir)
+{
+	const owner = SharedPacket0BEF;
+	const route = owner.get() || owner.withOwner(patchName,
+		() => owner.ensure(owner.EntryVir, Exe.Vir2Phy(owner.EntryVir, CODE), 0));
+	const previous = CACHE.get(owner.ExtensionKey);
+	const entries = previous && previous.routeVir === route.routerVir
+		? Object.assign({}, previous.entries) : {};
+	const tagsOf = entry => Array.isArray(entry.magic) ? entry.magic : [entry.magic];
+	if (handlerVir)
+	{
+		const tags = tagsOf({magic});
+		if (!tags.length || tags.some(value => !Number.isInteger(value) || value < 0 || value > 0xFFFFFFFF) ||
+			!Number.isInteger(handlerVir) || Exe.Vir2Phy(handlerVir) < 0)
+			throw Error("SharedPacket0BEF: invalid UI extension");
+		entries[patchName] = {magic, handlerVir};
+	}
+	else
+		delete entries[patchName];
+
+	const selected = Object.keys(entries).filter(name =>
+		(name === patchName && handlerVir) || Warp.GetPatchState(name)).sort();
+	const used = new Set(owner.Protocols.map(([, tag]) => tag));
+	for (const name of Object.keys(entries))
+	{
+		if (selected.indexOf(name) < 0)
+		{
+			delete entries[name];
+			continue;
+		}
+		if (Exe.Vir2Phy(entries[name].handlerVir) < 0)
+			throw Error("SharedPacket0BEF: stale UI extension");
+		for (const tag of tagsOf(entries[name]))
+		{
+			if (used.has(tag))
+				throw Error("SharedPacket0BEF: ambiguous UI extension magic");
+			used.add(tag);
+		}
+	}
+	if (!Number.isInteger(route.fallbackVir) || Exe.Vir2Phy(route.fallbackVir, CODE) < 0)
+		throw Error("SharedPacket0BEF: invalid extension fallback");
+
+	const registry = {routeVir: route.routerVir, entries, selected};
+	const routerVir = owner.withOwner(patchName, () => {
+		let target = route.fallbackVir;
+		if (selected.length)
+		{
+			const a = ExtNameStaticAsm.asm();
+			owner.emitHeader(a);
+			for (let i = 0; i < selected.length; ++i)
+				for (const tag of tagsOf(entries[selected[i]]))
+				{
+					a.emit(0x81, 0x7E, 4); a.dword(tag);
+					a.jcc(0x84, "extension_" + i);
+				}
+			a.label("fallback"); a.emit(0x61, 0x9D); a.jmp(route.fallbackVir);
+			for (let i = 0; i < selected.length; ++i)
+			{
+				a.label("extension_" + i);
+				a.emit(0x61, 0x9D); a.jmp(entries[selected[i]].handlerVir);
+			}
+			registry.router = owner.allocateCode(a);
+			target = registry.router.vir;
+		}
+		Exe.SetUint32(route.fallbackCellPhy, target);
+		return target;
+	});
+	CACHE.put(owner.ExtensionKey, registry);
+	return {route, routerVir, selected};
+};

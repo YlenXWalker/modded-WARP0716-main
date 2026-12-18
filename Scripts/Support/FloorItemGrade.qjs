@@ -1,0 +1,110 @@
+/**************************************************************************\
+*                                                                          *
+*   Copyright (C) 2026 Louis T Steinhil                                    *
+*                                                                          *
+*   This file is a part of WARP project (specific to RO clients)           *
+*                                                                          *
+*   WARP is free software: you can redistribute it and/or modify           *
+*   it under the terms of the GNU General Public License as published by   *
+*   the Free Software Foundation, either version 3 of the License, or      *
+*   (at your option) any later version.                                    *
+*                                                                          *
+*   This program is distributed in the hope that it will be useful,        *
+*   but WITHOUT ANY WARRANTY; without even the implied warranty of         *
+*   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the          *
+*   GNU General Public License for more details.                           *
+*                                                                          *
+*   You should have received a copy of the GNU General Public License      *
+*   along with this program.  If not, see <http://www.gnu.org/licenses/>.  *
+*                                                                          *
+|**************************************************************************|
+*                                                                          *
+*   Author(s)     : Louis T Steinhil                                       *
+*   Created Date  : 2025-07-16                                             *
+*   Last Modified : 2026-12-09                                             *
+*   Description   : Reads numeric floor grades on 2025-07-16 Ragexe.       *
+*                    The stock floor packet gives a base item. FGC1 adds   *
+*                    grade metadata by floor-object ID when supported.     *
+*   Evidence      : docs/item-grade-color-renderer-contract.md             *
+*   Verifier      : tools/verify_item_grade_card_title.py                  *
+*                                                                          *
+\**************************************************************************/
+
+FloorItemGrade = {
+	Magic: 0x31434746, // FGC1
+	PacketSize: 13,
+	MinId: 2,
+	IdLimit: 2000000, // rAthena START_ACCOUNT_NUM, exclusive
+	MaxGrade: 5,
+	ObjectIdOffset: 0x17C,
+	LifecycleEntries: [
+		[0x00CAA388, 0x00C9F139], // 009D, enter view
+		[0x00CAA398, 0x00C9F2F4], // 00A1, leave view or disappear
+		[0x00CACC88, 0x00CA9921]  // 0ADD, new drop
+	]
+};
+
+FloorItemGrade.install = function(patchName)
+{
+	const floor = FloorItemGrade;
+	const cached = CACHE.get("FloorItemGrade.State");
+	if (cached && ExtNameTextStatic.isPatchSelected(cached.owner))
+		return cached.tableVir;
+
+	const entries = floor.LifecycleEntries.map(([entryVir, stockVir]) => {
+		const phyAddr = Exe.Vir2Phy(entryVir, CODE);
+		if (phyAddr < 0 || Exe.GetUint32(phyAddr) !== stockVir)
+			throw Error("Floor item lifecycle dispatch changed at " + entryVir.toHex());
+		return {phyAddr, stockVir};
+	});
+	const [tablePhy, tableVir] = RagexeAllocationStatic.allocate(floor.IdLimit, 0x10);
+	ExtNameTextStatic.zeroBlock(tablePhy, floor.IdLimit);
+
+	const router = SharedPacket0BEF;
+	const packet = ExtNameStaticAsm.asm();
+	packet.emit(0x9C, 0x60);
+	packet.emit(0xBE); packet.dword(router.PacketBuffer);
+	packet.emit(0x66, 0x83, 0x7E, 0x02, floor.PacketSize);
+	packet.jcc(0x85, "done");
+	packet.emit(0x8B, 0x46, 0x08); // floor-object ID
+	packet.emit(0x83, 0xF8, floor.MinId);
+	packet.jcc(0x82, "done");
+	packet.emit(0x3D); packet.dword(floor.IdLimit);
+	packet.jcc(0x83, "done");
+	packet.emit(0x0F, 0xB6, 0x56, 0x0C);
+	packet.emit(0x83, 0xFA, floor.MaxGrade);
+	packet.jcc(0x87, "done");
+	packet.emit(0x88, 0x90); packet.dword(tableVir);
+	packet.label("done");
+	packet.emit(0x61, 0x9D);
+	packet.jmp(router.MainLoopReturn);
+	const handler = ItemColorStatic.allocateCode(packet);
+
+	for (const entry of entries)
+	{
+		// Clear before replaying creation or removal so a reused ID starts
+		// at grade zero before any optional metadata reaches the client.
+		const clear = ExtNameStaticAsm.asm();
+		clear.emit(0x9C, 0x50, 0xA1); clear.dword(router.PacketBuffer + 2);
+		clear.emit(0x3D); clear.dword(floor.IdLimit);
+		clear.jcc(0x83, "stock");
+		clear.emit(0xC6, 0x80); clear.dword(tableVir); clear.emit(0x00);
+		clear.label("stock");
+		clear.emit(0x58, 0x9D);
+		clear.jmp(entry.stockVir);
+		Exe.SetUint32(entry.phyAddr, ItemColorStatic.allocateCode(clear).virAddr);
+	}
+	router.registerExtension(patchName, floor.Magic, handler.virAddr);
+	CACHE.put("FloorItemGrade.State", {owner: patchName, tableVir});
+	return tableVir;
+};
+
+FloorItemGrade.release = function(patchName)
+{
+	const cached = CACHE.get("FloorItemGrade.State");
+	if (!cached || cached.owner !== patchName)
+		return;
+
+	SharedPacket0BEF.registerExtension(patchName, FloorItemGrade.Magic, 0);
+	CACHE.put("FloorItemGrade.State", null);
+};

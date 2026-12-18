@@ -240,3 +240,4 @@
 # Community release patches. Existing upstream numeric IDs stay unchanged.
 45003 : CustomPlayerNameColor
 45004 : CustomExtName
+45015 : CustomColoredItemName
