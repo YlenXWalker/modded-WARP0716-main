@@ -241,3 +241,5 @@
 45003 : CustomPlayerNameColor
 45004 : CustomExtName
 45015 : CustomColoredItemName
+45016 : CustomColoredEnchantGradeName
+45017 : CustomEnchantGradeLabels

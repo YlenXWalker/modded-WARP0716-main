@@ -27,3 +27,18 @@ CommunityTextMods:
         Grade Prefixes conditionally coalesces the native post-grade endpoint so grade color owns the complete decorated title.
         Matched dark shadows are suppressed and grade quantity tails are omitted. No text DLL, recv hook, API detour, or cross-call
         continuation is used.
+  - CustomColoredEnchantGradeName:
+      title: Color Enchant Grade Prefixes
+      recommend: false
+      author: Louis T Steinhil
+      desc: Order-independent companion for Custom Item Name Colors. A matching numeric grade entry from packet 0x0BDD conditionally
+        coalesces the client's native post-grade title endpoint, then overrides the item-color database for the complete [Grade]
+        name and slot suffix. Grade-matched Inventory quantity tails are omitted and matched dark shadow draws are suppressed.
+        Uses [D]/[C]/[B]/[A] unless Custom Enchant Grade Labels is selected.
+  - CustomEnchantGradeLabels:
+      title: Custom enchant grade labels
+      recommend: false
+      author: Louis T Steinhil
+      desc: Replaces client grade labels by numeric grade and publishes the identical map to Custom Item Name Colors. This
+        patch alone enables the custom words from Inputs/enchant_grade.yml; when disabled, grades 1-4 always resolve to [D],
+        [C], [B], and [A]. The textual suffix in a server _GRADE_<n>_<label> sentinel is ignored.
